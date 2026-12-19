@@ -18,7 +18,7 @@ the child says the answer (or types it), and the page marks it ✓ or ✗ and sh
 - **Say your answer**: tap 🎤 and say the number (“thirteen”, “one hundred and twenty three”). You can also type it or use the on-screen keypad.
 - **Hands-free mode** (⚙️ Voice settings): read the question, listen for the answer, mark it, then move on by itself.
 - **Marks and methods**: a big ✓ or ✗, plus the step-by-step method (for example “Hide the 10: 3 + 5 = 8, bring the 10 back → 18”).
-- **Beat the Clock**: the 5 Step 1B sprints, with a count-up timer that pauses while questions are read aloud. The goal is 10/10 in under 60 s, and a Gold Star is under 30 s.
+- **Beat the Clock**: the 5 Step 1B sprints, with a count-up timer that starts as soon as each question appears. The goal is 10/10 in under 60 s, and a Gold Star is under 30 s.
 - **Progress**: “Mastered” ticks, personal bests and a practice log, saved in the browser (localStorage). Nothing is sent anywhere.
 
 ## Browser support

@@ -151,6 +151,7 @@
       if (!canSpeak) return resolve();
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
+      speak.current = u; // keep a reference: Chrome can drop onend if the utterance is garbage-collected
       const v = pickVoice();
       u.lang = v ? v.lang : 'en-GB';
       if (v) u.voice = v;
@@ -266,7 +267,7 @@
       ? `Sprint ${sprint.id === 'mixed' ? '★' : sprint.id}: ${sprint.title}`
       : `${step.badge}: ${step.title} (${step.sub})`;
     $('#p-page').textContent = sprint ? 'BEAT THE CLOCK' : `PAGE ${step.page} OF 6`;
-    $('#p-sub').textContent = sprint ? 'Goal: 10/10 in under 1 minute (60s) • Gold Star under 30s • The clock pauses while questions are read aloud' : step.desc;
+    $('#p-sub').textContent = sprint ? 'Goal: 10/10 in under 1 minute (60s) • Gold Star under 30s' : step.desc;
     $('#p-words').innerHTML = `<span class="lbl">Exact words to use:</span> “${esc(step.words)}”`;
     $('#p-timer').classList.toggle('big', !!sprint);
     $('#p-mic').hidden = !SR;
@@ -329,11 +330,10 @@
     setControls(true);
     if (window.matchMedia('(pointer: fine)').matches) $('#p-input').focus();
 
+    timerRun(); // the clock starts as soon as the question appears
     if (settings.autoRead) {
       await sayQuestion();
       if (!S || token !== S.qToken) return;
-    } else {
-      timerRun();
     }
     if (settings.handsFree && SR && !S.micBlocked && !S.answered) startListening();
   }
@@ -342,9 +342,7 @@
     if (!S || S.answered) return;
     const token = S.qToken;
     stopListening();
-    timerPause();
     await speak(S.qs[S.i].speak);
-    if (S && token === S.qToken && !S.answered) timerRun();
   }
 
   const PRAISE = {
