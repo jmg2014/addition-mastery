@@ -348,6 +348,7 @@ body {
 .log-table th { text-align: left; font-family: var(--head); font-weight: 900; border: 1px solid var(--line); padding: 8px 10px; background: #f6f8fb; }
 .log-table td { border: 1px solid var(--line); padding: 7px 10px; }
 .log-table .empty { text-align: center; color: var(--muted); padding: 22px; }
+.log-legend { margin: 10px 2px 0; color: var(--muted); font-size: .9rem; }
 .settings { display: flex; flex-direction: column; gap: 14px; max-width: 640px; margin: 0 auto; }
 .switch-row { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .switch-row input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--blue); flex: none; }
