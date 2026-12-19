@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Steps to Addition Mastery (0 to 1,000)</title>
+  <meta name="description" content="Interactive practice for the 6 steps to addition mastery: number bonds, rows of 5, mental addition, loop & trade, jump & bridge, and column addition. Listen to each question and say your answer.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="sheet">
+
+    <!-- ============ HOME ============ -->
+    <section id="view-home" class="view">
+      <header class="banner banner-blue">
+        <h1>My Steps to Addition Mastery (0 to 1,000)</h1>
+        <p>My Maths Power-Up Folder • Practise each step &amp; tick it off as you master it!</p>
+      </header>
+
+      <div class="meta-row">
+        <label class="name-field">Name: <input id="name" type="text" autocomplete="off" placeholder="Your name"></label>
+        <span class="meta-right">Target: Master every step!</span>
+      </div>
+
+      <div id="step-list" class="step-list"></div>
+
+      <div class="golden">Golden Rule: Always draw in rows of 5, start in the ★ Ones column on the right, and trade every group of 10!</div>
+
+      <div class="home-tools">
+        <button class="btn btn-ghost" data-nav="log">📋 Progress log</button>
+        <button class="btn btn-ghost" data-nav="settings">⚙️ Voice settings</button>
+      </div>
+    </section>
+
+    <!-- ============ SPRINT PICKER ============ -->
+    <section id="view-sprints" class="view" hidden>
+      <header class="banner banner-blue">
+        <h1>Step 1B: “Beat the Clock” 1-Minute Sprints (0–18)</h1>
+        <p>Choose ONE 10-question sprint • Goal: 10/10 in under 1 minute • Gold Star under 30 seconds</p>
+      </header>
+      <div class="callout">
+        <strong>How “Beat the Clock” works:</strong> 3 seconds to picture the <strong>rows of 5</strong> in your head, plus 3 seconds to answer.
+        Beat your own personal best — even by 1 second!
+      </div>
+      <div id="sprint-list" class="sprint-list"></div>
+      <div class="home-tools"><button class="btn btn-ghost" data-nav="home">← Back to my steps</button></div>
+    </section>
+
+    <!-- ============ PRACTICE ============ -->
+    <section id="view-practice" class="view" hidden>
+      <header id="p-banner" class="banner banner-step">
+        <div class="banner-top">
+          <h1 id="p-title"></h1>
+          <span id="p-page" class="page-pill"></span>
+        </div>
+        <p id="p-sub"></p>
+      </header>
+
+      <div class="status-row">
+        <button class="btn btn-ghost btn-small" data-nav="home" id="p-quit">← Stop</button>
+        <div id="p-dots" class="dots" aria-label="Progress"></div>
+        <div class="status-right">
+          <span id="p-count"></span>
+          <span id="p-timer" class="timer">0.0s</span>
+        </div>
+      </div>
+
+      <div class="q-card">
+        <div id="p-mark" class="mark" hidden></div>
+        <div id="p-question" class="question" aria-live="polite"></div>
+        <div id="p-visual" class="visual"></div>
+        <div class="hint-row">
+          <button id="p-hint" class="btn btn-ghost btn-small" hidden></button>
+        </div>
+        <div id="p-hintbox" class="visual" hidden></div>
+
+        <div class="voice-row">
+          <button id="p-listen" class="btn btn-voice" title="Read the question aloud">🔊 Listen</button>
+          <button id="p-mic" class="btn btn-voice btn-mic" title="Say your answer">🎤 Say answer</button>
+        </div>
+        <div id="p-heard" class="heard" aria-live="polite"></div>
+
+        <div class="answer-row">
+          <input id="p-input" class="answer-input" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Your answer" placeholder="?">
+          <button id="p-check" class="btn btn-check">Check ✓</button>
+        </div>
+        <div id="p-keypad" class="keypad"></div>
+
+        <div id="p-feedback" class="feedback" hidden></div>
+        <div class="next-row"><button id="p-next" class="btn btn-check" hidden>Next →</button></div>
+      </div>
+
+      <div id="p-words" class="callout"></div>
+    </section>
+
+    <!-- ============ RESULTS ============ -->
+    <section id="view-results" class="view" hidden>
+      <header id="r-banner" class="banner banner-step"><h1 id="r-title">Well done!</h1><p id="r-sub"></p></header>
+      <div class="results">
+        <div id="r-score" class="big-score"></div>
+        <div id="r-time" class="big-time"></div>
+        <div id="r-badges" class="badges"></div>
+        <div id="r-review" class="review"></div>
+        <div class="home-tools">
+          <button id="r-again" class="btn btn-check">↻ Try again</button>
+          <button class="btn btn-ghost" data-nav="home">← My steps</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ LOG ============ -->
+    <section id="view-log" class="view" hidden>
+      <header class="banner banner-blue">
+        <h1>Practice &amp; Speed Log</h1>
+        <p>Session-by-session score and time — celebrate beating your own previous time!</p>
+      </header>
+      <div class="table-wrap">
+        <table class="log-table">
+          <thead><tr><th>#</th><th>Date</th><th>Step / Sprint</th><th>Score / 10</th><th>Time (secs)</th><th>Stars</th></tr></thead>
+          <tbody id="log-body"></tbody>
+        </table>
+      </div>
+      <div class="home-tools">
+        <button class="btn btn-ghost" data-nav="home">← My steps</button>
+        <button id="log-clear" class="btn btn-ghost btn-danger">Clear log</button>
+      </div>
+    </section>
+
+    <!-- ============ SETTINGS ============ -->
+    <section id="view-settings" class="view" hidden>
+      <header class="banner banner-blue">
+        <h1>Voice Settings</h1>
+        <p>Listen to each question, then say your answer out loud</p>
+      </header>
+      <div class="settings">
+        <label class="switch-row"><input type="checkbox" id="s-autoread"> <span><strong>Read each question aloud</strong> automatically</span></label>
+        <label class="switch-row"><input type="checkbox" id="s-handsfree"> <span><strong>Hands-free mode:</strong> after reading the question, listen for my answer, then move on by itself</span></label>
+        <label class="switch-row"><input type="checkbox" id="s-speakfb"> <span><strong>Say “Correct!”</strong> or the right answer out loud</span></label>
+        <label class="field-row">Voice <select id="s-voice"></select></label>
+        <label class="field-row">Speed <input type="range" id="s-rate" min="0.6" max="1.3" step="0.05"> <span id="s-rate-val"></span></label>
+        <div class="field-row">
+          <button id="s-test-voice" class="btn btn-ghost btn-small">🔊 Test voice</button>
+          <button id="s-test-mic" class="btn btn-ghost btn-small">🎤 Test microphone</button>
+        </div>
+        <div id="s-status" class="heard"></div>
+        <div id="s-support" class="callout"></div>
+      </div>
+      <div class="home-tools"><button class="btn btn-ghost" data-nav="home">← My steps</button></div>
+    </section>
+
+  </main>
+
+  <footer class="foot">Rows of 5 • Big number first • Hide the 10 • Get to 10 first • Loop &amp; trade • Jump &amp; bridge</footer>
+
+  <script src="logic.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
