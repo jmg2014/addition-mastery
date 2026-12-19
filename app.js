@@ -192,41 +192,77 @@
     if (canSpeak) speechSynthesis.cancel();
     const token = S.qToken;
     let retry = false;
-    rec = new SR();
-    rec.lang = 'en-GB';
-    rec.interimResults = false;
-    rec.maxAlternatives = 5;
-    rec.continuous = false;
-    rec.onresult = (e) => {
-      if (!S || token !== S.qToken || S.answered) return;
-      const alts = Array.from(e.results[0]).map((a) => a.transcript);
+    let done = false;        // a final answer (or a clear error) was handled
+    let gotAudio = false;    // the microphone actually started
+    let lastInterim = '';
+    const live = () => S && token === S.qToken && !S.answered;
+    const handle = (alts) => {
       const r = L.parseAlternatives(alts);
       if (r.value === null) {
-        heard(`I heard “${r.heard}” — please say just the number, or type it.`, true);
+        heard(`I heard “${r.heard.trim()}” — please say just the number, or type it.`, true);
         retry = true;
       } else {
         heard(`You said: “${r.heard.trim()}” → ${r.value}`);
         submit(r.value, 'voice');
       }
     };
+    rec = new SR();
+    rec.lang = 'en-GB';
+    rec.interimResults = true;
+    rec.maxAlternatives = 5;
+    rec.continuous = false;
+    rec.onaudiostart = () => { gotAudio = true; };
+    rec.onspeechstart = () => { if (live()) heard('Hearing you…'); };
+    rec.onresult = (e) => {
+      if (!live() || done) return;
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const res = e.results[i];
+        if (res.isFinal) {
+          done = true;
+          handle(Array.from(res).map((a) => a.transcript));
+          return;
+        }
+        lastInterim = res[0].transcript;
+        heard(`Hearing: “${lastInterim.trim()}”…`);
+      }
+    };
     rec.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-        heard('The microphone is blocked. Allow microphone access for this page (it must be opened over https or localhost).', true);
+        heard('The microphone is blocked. Click the icon at the left of the address bar and allow the microphone for this page.', true);
         S.micBlocked = true;
+        done = true;
       } else if (e.error === 'no-speech') {
         heard('I didn’t hear anything — tap 🎤 and say the number.', true);
         retry = true;
+        done = true;
+      } else if (e.error === 'audio-capture') {
+        heard('No microphone found. Check the input device in your system sound settings.', true);
+        done = true;
       } else if (e.error === 'network') {
-        heard('Speech recognition needs an internet connection in this browser.', true);
+        heard('Chrome could not reach its speech service (it needs an internet connection).', true);
+        done = true;
       } else if (e.error !== 'aborted') {
         heard('Voice error: ' + e.error, true);
+        done = true;
       }
     };
     rec.onend = () => {
       setMic(false);
       rec = null;
-      if (settings.handsFree && retry && S && token === S.qToken && !S.answered && !S.micBlocked &&
-          current === 'practice' && S.listenTries < 3) {
+      if (!done && live()) {
+        // Chrome sometimes stops without a final result (often for one short word): use what it heard so far.
+        const r = lastInterim ? L.parseSpokenNumber(lastInterim) : null;
+        if (r !== null) {
+          heard(`You said: “${lastInterim.trim()}” → ${r}`);
+          submit(r, 'voice');
+          return;
+        }
+        if (!gotAudio) heard('The microphone did not start. Check Chrome’s microphone permission and your system input device.', true);
+        else if (lastInterim) heard(`I heard “${lastInterim.trim()}” — please say just the number, or type it.`, true);
+        else heard('I didn’t catch that — tap 🎤 and say the number again.', true);
+        retry = true;
+      }
+      if (settings.handsFree && retry && live() && !S.micBlocked && current === 'practice' && S.listenTries < 3) {
         S.listenTries++;
         setTimeout(startListening, 350);
       }
@@ -237,6 +273,7 @@
       heard('Listening… say your answer.');
     } catch (err) {
       setMic(false);
+      heard('Could not start listening: ' + err.message, true);
     }
   }
   function stopListening() {
@@ -715,13 +752,25 @@
     const r = new SR();
     r.lang = 'en-GB';
     r.maxAlternatives = 5;
+    r.interimResults = true;
+    let final = false, audio = false, interim = '';
     st.textContent = '🎙️ Listening… say a number, like “thirteen”.';
+    r.onaudiostart = () => { audio = true; st.textContent = '🎙️ Microphone on — say a number…'; };
     r.onresult = (e) => {
-      const alts = Array.from(e.results[0]).map((a) => a.transcript);
-      const p = L.parseAlternatives(alts);
+      const res = e.results[e.results.length - 1];
+      if (!res.isFinal) { interim = res[0].transcript; st.textContent = `Hearing: “${interim.trim()}”…`; return; }
+      final = true;
+      const p = L.parseAlternatives(Array.from(res).map((x) => x.transcript));
       st.textContent = p.value === null ? `Heard “${p.heard}” — no number found.` : `✓ Heard “${p.heard.trim()}” → ${p.value}`;
     };
-    r.onerror = (e) => { st.textContent = 'Microphone error: ' + e.error; };
+    r.onerror = (e) => { final = true; st.textContent = 'Microphone error: ' + e.error; };
+    r.onend = () => {
+      if (final) return;
+      const n = interim ? L.parseSpokenNumber(interim) : null;
+      if (n !== null) st.textContent = `✓ Heard “${interim.trim()}” → ${n}`;
+      else if (!audio) st.textContent = '✗ The microphone did not start — check Chrome’s permission and your system input device.';
+      else st.textContent = '✗ Chrome stopped without hearing a number. Try again, a little louder or closer.';
+    };
     try { r.start(); } catch (err) { st.textContent = 'Could not start the microphone.'; }
   });
 
