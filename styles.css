@@ -81,14 +81,9 @@ body {
 .banner.c-teal { background: linear-gradient(100deg, #0d6688, #1690bd); }
 
 .meta-row {
-  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px;
   font-family: var(--head); font-weight: 800; color: #444; margin: 0 4px 14px;
 }
-.name-field input {
-  border: 0; border-bottom: 2px solid #9aa3b5; font: inherit; font-weight: 700; color: var(--blue);
-  padding: 2px 4px; width: 200px; background: transparent; outline: none;
-}
-.name-field input:focus { border-color: var(--blue); }
 
 /* ---------- step list (home) ---------- */
 .step-list { display: flex; flex-direction: column; gap: 4px; }
@@ -345,6 +340,7 @@ body {
 .review .ri .m.ok { color: var(--green); } .review .ri .m.no { color: var(--red); }
 .review .ri .q { font-family: var(--head); font-weight: 800; min-width: 130px; }
 .review .ri .x { color: var(--muted); font-size: .9rem; }
+.review .ri .guess { font-style: italic; }
 
 /* ---------- log & settings ---------- */
 .table-wrap { overflow-x: auto; }

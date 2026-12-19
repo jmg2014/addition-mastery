@@ -45,7 +45,6 @@
   }
 
   function renderHome() {
-    $('#name').value = store.get('am-name', '');
     const list = $('#step-list');
     list.innerHTML = '';
     L.STEPS.forEach((s) => {
@@ -94,7 +93,7 @@
     else delete progress.mastered[c.dataset.master];
     saveProgress();
   });
-  $('#name').addEventListener('input', (e) => store.set('am-name', e.target.value));
+  try { localStorage.removeItem('am-name'); } catch (e) { /* tidy up the old name field */ }
 
   // ---------------- sprints ----------------
   function sprintItemText(s) {
@@ -170,6 +169,17 @@
   let rec = null;
   let listening = false;
 
+  // "Google heard: “seven” · “7” · “heaven”" — every alternative the speech service sent back
+  function guessesText(alts) {
+    const seen = new Set();
+    const list = [];
+    alts.forEach((a) => {
+      const t = String(a).trim();
+      if (t && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); list.push(`“${t}”`); }
+    });
+    return (list.length > 1 ? 'Google’s guesses: ' : 'Google heard: ') + list.join(' · ');
+  }
+
   function setMic(on) {
     listening = on;
     const b = $('#p-mic');
@@ -198,12 +208,13 @@
     const live = () => S && token === S.qToken && !S.answered;
     const handle = (alts) => {
       const r = L.parseAlternatives(alts);
+      const g = guessesText(alts);
       if (r.value === null) {
-        heard(`I heard “${r.heard.trim()}” — please say just the number, or type it.`, true);
+        heard(`No number found. ${g} — please say just the number, or type it.`, true);
         retry = true;
       } else {
-        heard(`You said: “${r.heard.trim()}” → ${r.value}`);
-        submit(r.value, 'voice');
+        heard(`You said ${r.value}. ${g}`);
+        submit(r.value, 'voice', g);
       }
     };
     rec = new SR();
@@ -253,8 +264,9 @@
         // Chrome sometimes stops without a final result (often for one short word): use what it heard so far.
         const r = lastInterim ? L.parseSpokenNumber(lastInterim) : null;
         if (r !== null) {
-          heard(`You said: “${lastInterim.trim()}” → ${r}`);
-          submit(r, 'voice');
+          const g = guessesText([lastInterim]);
+          heard(`You said ${r}. ${g}`);
+          submit(r, 'voice', g);
           return;
         }
         if (!gotAudio) heard('The microphone did not start. Check Chrome’s microphone permission and your system input device.', true);
@@ -400,7 +412,7 @@
     return q.text.replace('?', String(q.answer));
   }
 
-  async function submit(value, how) {
+  async function submit(value, how, guesses) {
     if (!S || S.answered) return;
     if (value === null || value === '' || Number.isNaN(Number(value))) return;
     value = Number(value);
@@ -412,7 +424,7 @@
     const token = S.qToken;
 
     const correct = value === q.answer;
-    S.results.push({ q, given: value, correct, how });
+    S.results.push({ q, given: value, correct, how, guesses });
     $('#p-input').value = String(value);
     setControls(false);
 
@@ -491,9 +503,8 @@
     if (progress.log.length > 500) progress.log.shift();
     saveProgress();
 
-    const name = store.get('am-name', '').trim();
     $('#r-banner').className = `banner banner-step c-${S.step.color}`;
-    $('#r-title').textContent = score === 10 ? `Brilliant${name ? ', ' + name : ''}! 🎉` : `Well done${name ? ', ' + name : ''}!`;
+    $('#r-title').textContent = score === 10 ? 'Brilliant! 🎉' : 'Well done!';
     $('#r-sub').textContent = label;
     $('#r-score').textContent = `${score}/${S.qs.length}`;
     $('#r-time').textContent = `Time: ${time.toFixed(1)}s`;
@@ -514,7 +525,7 @@
       <div class="ri">
         <span class="m ${r.correct ? 'ok' : 'no'}">${r.correct ? '✓' : '✗'}</span>
         <span class="q">${esc(filledText(r.q))}</span>
-        <span class="x">${r.correct ? '' : `you said ${r.given} • ` + esc(r.q.lines[r.q.lines.length - 1])}</span>
+        <span class="x">${r.correct ? '' : `you said ${r.given} • ` + esc(r.q.lines[r.q.lines.length - 1])}${r.guesses ? `<br><span class="guess">${esc(r.guesses)}</span>` : ''}</span>
       </div>`).join('');
 
     show('results');
@@ -760,8 +771,9 @@
       const res = e.results[e.results.length - 1];
       if (!res.isFinal) { interim = res[0].transcript; st.textContent = `Hearing: “${interim.trim()}”…`; return; }
       final = true;
-      const p = L.parseAlternatives(Array.from(res).map((x) => x.transcript));
-      st.textContent = p.value === null ? `Heard “${p.heard}” — no number found.` : `✓ Heard “${p.heard.trim()}” → ${p.value}`;
+      const alts = Array.from(res).map((x) => x.transcript);
+      const p = L.parseAlternatives(alts);
+      st.textContent = (p.value === null ? '✗ No number found. ' : `✓ Number: ${p.value}. `) + guessesText(alts);
     };
     r.onerror = (e) => { final = true; st.textContent = 'Microphone error: ' + e.error; };
     r.onend = () => {
