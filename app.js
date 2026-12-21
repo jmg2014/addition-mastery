@@ -675,7 +675,7 @@
       (i === 0 ? '' : `<span class="op">${esc(c.op)} →</span>`) + `<span class="val">${c.value}</span>`).join('') + '</div>';
   }
   function renderSplit({ big, small, t, o }) {
-    return `<div class="split">Keep <b>${big}</b> whole, split ${small} → ${t} + ${o}.<br>Jump the tens first: ${big} + ${t} = ?</div>`;
+    return `<div class="split">Keep <b>${big}</b> whole, ${o ? `split ${small} → ${t} + ${o}` : `${small} is just tens`}.<br>Jump the tens first: ${big} + ${t} = ?</div>`;
   }
 
   // Written column addition with carries underneath

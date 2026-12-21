@@ -130,8 +130,8 @@
       if (rule !== 'swap') rule = 'make10';
     } else if (sum === 10) {
       lines.push(`${big} + ${small} is a pair to 10!`);
-    } else if (sum >= 5 && big >= 5) {
-      lines.push(`Full Row 1 is 5, plus ${sum - 5} more = ${sum}`);
+    } else if (big === 5) {
+      lines.push(`Full Row 1 is 5, plus ${small} more = ${sum}`);
     } else {
       lines.push(`${big} + ${small} = ${sum}`);
     }
@@ -160,7 +160,8 @@
     const s1 = big + t;
     const chain = [{ value: big }];
     const lines = [];
-    lines.push(`${a < b ? 'Swap & lock' : 'Lock'}: keep ${big} whole, split ${small} → ${t} + ${o}`);
+    lines.push(`${a < b ? 'Swap & lock' : 'Lock'}: keep ${big} whole, ` +
+      (o ? `split ${small} → ${t} + ${o}` : `${small} is just tens`));
     lines.push(`Jump the tens: ${big} + ${t} = ${s1}`);
     chain.push({ op: `+${t}`, value: s1 });
     if (o > 0) {
@@ -196,13 +197,14 @@
 
   function q018(a, b, visual) {
     const ex = explain018(a, b);
+    const parts = [Math.max(a, b), Math.min(a, b)]; // draw the big number first, as the method says
     return {
       key: `${a}+${b}`,
       text: `${a} + ${b} = ?`,
       speak: `What is ${a} plus ${b}?`,
       answer: a + b,
-      visual: visual ? { type: 'rows', parts: [a, b] } : null,
-      hint: visual ? null : { type: 'rows', parts: [a, b], label: 'Picture it — show the rows' },
+      visual: visual ? { type: 'rows', parts } : null,
+      hint: visual ? null : { type: 'rows', parts, label: 'Picture it — show the rows' },
       lines: ex.lines,
       rule: ex.rule,
     };
