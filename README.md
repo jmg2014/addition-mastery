@@ -37,12 +37,29 @@ python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
+## Test in a browser
+
+Needs Google Chrome and Python. Set up once:
+
+```bash
+python3 -m venv ~/.venvs/playwright
+~/.venvs/playwright/bin/pip install playwright
+```
+
+Then run:
+
+```bash
+~/.venvs/playwright/bin/python tests/browser_test.py          # local files
+~/.venvs/playwright/bin/python tests/browser_test.py --show   # watch it in a window
+~/.venvs/playwright/bin/python tests/browser_test.py --url https://<your-username>.github.io/addition-mastery/
+```
+
 ## Publish on GitHub Pages
 
 ```bash
 cd addition-mastery
 git init -b main
-git add index.html styles.css logic.js app.js fonts README.md .gitignore
+git add index.html styles.css logic.js app.js favicon.svg fonts tests README.md .gitignore
 git commit -m "Addition mastery practice app"
 gh repo create addition-mastery --public --source=. --push
 ```
@@ -55,6 +72,8 @@ Then in the repo on GitHub, go to **Settings → Pages → Build and deployment*
 
 - `index.html`: the page layout
 - `styles.css`: the worksheet-style design
+- `favicon.svg`: the browser tab icon
+- `tests/browser_test.py`: the browser test
 - `fonts/`: Nunito and Open Sans, with their open font licences
 - `logic.js`: question generators, worked-method explanations, and the spoken-number parser (no DOM, so it can be tested on its own)
 - `app.js`: screens, speech (speak + listen), scoring and saved progress
