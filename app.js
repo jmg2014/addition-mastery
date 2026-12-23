@@ -399,6 +399,7 @@
     hide: 'You hid the 10!',
     make10: 'You got to 10 first!',
     pair: 'Instant pair!',
+    small: 'Good adding!',
     trade: 'Great loop and trade!',
     column: 'Super column work!',
     jump: 'Great jumping!',

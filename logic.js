@@ -130,10 +130,18 @@
       if (rule !== 'swap') rule = 'make10';
     } else if (sum === 10) {
       lines.push(`${big} + ${small} is a pair to 10!`);
+    } else if (small === 0) {
+      lines.push(`Adding 0 changes nothing: ${big} + 0 = ${sum}`);
+      if (rule !== 'swap') rule = 'small';
+    } else if (sum === 5) {
+      lines.push(`${big} + ${small} is a pair to 5!`);
     } else if (big === 5) {
       lines.push(`Full Row 1 is 5, plus ${small} more = ${sum}`);
+      if (rule !== 'swap') rule = 'small';
     } else {
-      lines.push(`${big} + ${small} = ${sum}`);
+      const steps = Array.from({ length: small }, (_, i) => big + i + 1).join(', ');
+      lines.push(`Start at ${big}, count on ${small}: ${steps} → ${big} + ${small} = ${sum}`);
+      if (rule !== 'swap') rule = 'small';
     }
     return { lines, rule };
   }
