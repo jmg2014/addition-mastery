@@ -7,7 +7,7 @@
   python tests/browser_test.py --only steps2   run one part (see PARTS below)
 
 The parts do not depend on each other, so they run at the same time.
-Speaking and listening are not tested: they need real sound.
+Listening is tested with Vosk and a recorded voice, and the backup with a pretend speech service.
 """
 import argparse
 import functools
@@ -20,6 +20,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
+RECORDING = ROOT / 'tests' / 'one-zero-zero-zero-one.wav'
 QUIET = "localStorage.setItem('am-settings', JSON.stringify({autoRead: false, speakFb: false}))"
 
 # Checks the worked methods for every question Steps 2A, 2B and 3 could ask.
@@ -202,7 +203,96 @@ def test_mark_position(page):
         check(page.is_visible('#p-mark') and not covered, f'{width}px wide: tick covers {covered}')
 
 
+# Stands in for the browser's speech service: each start() plays the next entry of `script`,
+# a list of [is_final, guesses], then ends. An empty entry means nothing was heard.
+FAKE_SPEECH = """
+  window.Vosk = { createModel: () => Promise.reject(new Error('pretend failure')) };  // forces the backup
+  window.script = []; window.starts = 0;
+  window.SpeechRecognition = window.webkitSpeechRecognition = class {
+    start() {
+      window.starts++;
+      const turn = window.script.shift() || [];
+      this.timer = setTimeout(() => {
+        this.onaudiostart();
+        for (const [isFinal, guesses] of turn) {
+          const res = Object.assign(guesses.map((transcript) => ({ transcript })), { isFinal });
+          this.onresult({ resultIndex: 0, results: [res] });
+        }
+        if (!turn.length) this.onerror({ error: 'no-speech' });
+        this.onend();
+      }, 50);
+    }
+    abort() { clearTimeout(this.timer); setTimeout(() => this.onend(), 0); }
+  };
+"""
+
+
+def test_heard_numbers(page):
+    """Short numbers are understood, and real numbers win over words that only sound like one."""
+    for guesses, want in [
+        (['two'], 2), (['to'], 2), (['it\'s for'], 4), (['number four'], 4), (['number for'], 4), (['number to'], 2), (['Number 8'], 8), (['number'], None), (['to to'], 2), (['Sick.'], 6), (['heaven'], 7),
+        (['ape', 'hate'], 8), (['heaven', 'eleven'], 11), (['sick', '6'], 6), (['it is ten'], 10),
+        (['one hundred and twenty three'], 123), (['8 plus 5 is 13'], 13),
+        (['banana'], None), (['it is'], None), ([''], None), (['to for'], None), ([], None),
+    ]:
+        got = page.evaluate('(g) => AM.parseAlternatives(g).value', guesses)
+        check(got == want, f'heard {guesses}: got {got}, expected {want}')
+
+
+def test_listening(page):
+    page.add_init_script(FAKE_SPEECH)
+    page.reload(wait_until='networkidle')
+    page.click('[data-start="1a"]')
+
+    def say(script):
+        page.evaluate('(s) => { window.script = s; window.starts = 0; }', script)
+        page.click('#p-mic')
+
+    # nothing heard, then an unfinished guess that Chrome never confirms
+    say([[], [[False, ['six']], [False, ['']]]])
+    page.wait_for_selector('#p-mark', state='visible')
+    check(page.input_value('#p-input') == '6', 'the unfinished guess "six" was not used')
+    check(page.evaluate('window.starts') == 2, 'it did not listen again after hearing nothing')
+    page.click('#p-next')
+
+    # never heard: gives up after two more tries
+    say([])
+    page.wait_for_timeout(2000)
+    check(page.evaluate('window.starts') == 3, f'listened {page.evaluate("window.starts")} times, expected 3')
+
+    # tapping stop really stops
+    page.evaluate("""() => {
+      window.script = []; window.starts = 0;
+      const mic = document.querySelector('#p-mic');
+      mic.click(); mic.click();  // both at once, before the pretend service can finish
+    }""")
+    page.wait_for_timeout(800)
+    check(page.evaluate('window.starts') == 1, 'it kept listening after stop was tapped')
+
+
+def test_vosk(page):
+    """A recorded voice says "one zero zero zero one"; the app takes the last number."""
+    page.click('[data-start="1a"]')
+    check(not page.evaluate('!!window.Vosk'), 'Vosk was downloaded before the microphone was used')
+    page.click('#p-mic')
+    page.wait_for_selector('#p-mark', state='visible', timeout=60000)
+    heard = page.inner_text('#p-heard')
+    check(page.input_value('#p-input') == '1' and 'zero one' in heard, f'Vosk test: {heard}')
+    check('listening' not in page.get_attribute('#p-mic', 'class'), 'the microphone stayed on')
+    page.click('#p-next')
+    page.click('#p-mic')  # starts at once now, and stops when tapped
+    page.wait_for_function("document.querySelector('#p-heard').textContent.startsWith('Listening')")
+    page.click('#p-mic')
+    check('listening' not in page.get_attribute('#p-mic', 'class'), 'tapping did not stop the microphone')
+    page.reload(wait_until='networkidle')
+    page.click('#view-home [data-nav="settings"]')
+    page.click('#s-test-mic')
+    page.wait_for_function("document.querySelector('#s-status').textContent.startsWith('✓ Number')", timeout=60000)
+
+
 PARTS = {
+    'vosk': ('Vosk hears a recorded voice', [test_vosk]),
+    'voice': ('short spoken numbers and the backup speech service', [test_heard_numbers, test_listening]),
     'page': ('all methods, fonts, privacy note, tab icon and tick position', [test_small_sums, test_methods, test_page, test_mark_position]),
     'steps1': ('Foundation, Step 1A and Step 1B', [test_steps(['foundation', '1a', '1b'])]),
     'steps2': ('Step 2A, Step 2B and Step 3', [test_steps(['2a', '2b', '3'])]),
@@ -215,7 +305,9 @@ def run_part(part, url, show):
     requests, errors = [], []
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(channel='chrome', headless=not show)
+            browser = p.chromium.launch(channel='chrome', headless=not show, args=[
+                '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
+                f'--use-file-for-fake-audio-capture={RECORDING}'])
             page = browser.new_page()
             page.set_default_timeout(10000)
             page.on('request', lambda r: requests.append(r.url))
@@ -227,7 +319,7 @@ def run_part(part, url, show):
             for test in PARTS[part][1]:
                 test(page)
             browser.close()
-        outside = [r for r in requests if not r.startswith(url)]
+        outside = [r for r in requests if not r.startswith((url, 'blob:' + url))]
         check(not outside, f'requests to other places: {outside}')
         check(not errors, f'browser errors: {errors}')
     except Exception as e:  # report every part, even if one fails

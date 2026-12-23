@@ -13,7 +13,7 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
   };
   const settings = Object.assign(
-    { autoRead: true, handsFree: false, speakFb: true, voice: '', rate: 0.9 },
+    { autoRead: true, handsFree: false, speakFb: true, voice: '', rate: 0.9, micUsed: false },
     store.get('am-settings', {})
   );
   const progress = Object.assign({ mastered: {}, best: {}, log: [] }, store.get('am-progress', {}));
@@ -166,6 +166,7 @@
 
   // ---------------- speech: listening ----------------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const canListen = () => Ear.usable() || !!SR; // Vosk on this device, or else the browser's own service
   let rec = null;
   let listening = false;
 
@@ -192,32 +193,90 @@
     h.classList.toggle('err', !!isErr);
   }
 
+  function micError(e) {
+    if (e.name === 'NotAllowedError') return 'The microphone is blocked. Click the icon at the left of the address bar and allow the microphone for this page.';
+    if (e.name === 'NotFoundError') return 'No microphone found. Check the input device in your system sound settings.';
+    return 'Could not start listening: ' + e.message;
+  }
+
   function startListening() {
-    if (!S || S.answered || current !== 'practice') return;
+    if (!S || S.answered || listening || current !== 'practice') return;
+    if (Ear.usable()) startVosk();
+    else startBrowserSpeech();
+  }
+
+  async function startVosk() {
+    if (canSpeak) speechSynthesis.cancel();
+    const token = S.qToken;
+    const live = () => S && token === S.qToken && !S.answered;
+    let session = null;
+    const me = { abort: () => { if (session) session.abort(); } };
+    rec = me;
+    setMic(true);
+    if (!Ear.ready()) {
+      heard('Getting the voice helper ready… The first time can take a minute. You can type your answer while you wait.');
+      timerPause(); // the download must not count against the clock
+      let ok = true;
+      try { await Ear.load(); } catch (e) { ok = false; }
+      if (live()) timerRun();
+      if (rec !== me) return; // stopped, answered or moved on while loading
+      if (!ok) {
+        rec = null;
+        setMic(false);
+        startBrowserSpeech();
+        return;
+      }
+      if (!settings.micUsed) { settings.micUsed = true; saveSettings(); }
+    }
+    const finish = (fn) => (...args) => {
+      if (rec !== me) return;
+      rec = null;
+      setMic(false);
+      if (live()) fn(...args);
+    };
+    session = Ear.listen({
+      start: () => { if (rec === me) heard('Listening… say your answer.'); },
+      hearing: (text) => { if (rec === me) heard(`Hearing: “${text}”…`); },
+      number: finish((value, text) => {
+        heard(`You said ${value}. Heard: “${text}”`);
+        submit(value, 'voice', `Heard: “${text}”`);
+      }),
+      nothing: finish(() => heard('I didn’t hear a number — tap 🎤 and say it again, or type it.', true)),
+      error: finish((e) => {
+        heard(micError(e), true);
+        if (e.name === 'NotAllowedError') S.micBlocked = true;
+      }),
+    }, settings.handsFree ? 25000 : 10000);
+  }
+
+  // Backup for when Vosk cannot load: the browser's own speech service (Chrome sends the sound to Google).
+  function startBrowserSpeech(isRetry) {
+    if (!S || S.answered || listening || current !== 'practice') return;
     if (!SR) {
-      heard('Voice answers work in Chrome, Edge or Safari. You can type your answer instead.', true);
+      heard('Voice answers do not work in this browser. You can type your answer instead.', true);
       return;
     }
-    if (listening) return;
     if (canSpeak) speechSynthesis.cancel();
     const token = S.qToken;
     let retry = false;
     let done = false;        // a final answer (or a clear error) was handled
     let gotAudio = false;    // the microphone actually started
     let lastInterim = '';
+    const interims = [];     // every guess so far, newest first
     const live = () => S && token === S.qToken && !S.answered;
     const handle = (alts) => {
       const r = L.parseAlternatives(alts);
       const g = guessesText(alts);
       if (r.value === null) {
-        heard(`No number found. ${g} — please say just the number, or type it.`, true);
+        heard(`No number found. ${g} — say “number”, then your answer, or type it.`, true);
         retry = true;
       } else {
         heard(`You said ${r.value}. ${g}`);
         submit(r.value, 'voice', g);
       }
     };
-    rec = new SR();
+    const me = new SR();
+    rec = me;
     rec.lang = 'en-GB';
     rec.interimResults = true;
     rec.maxAlternatives = 5;
@@ -234,6 +293,7 @@
           return;
         }
         lastInterim = res[0].transcript;
+        interims.unshift(...Array.from(res).map((a) => a.transcript));
         heard(`Hearing: “${lastInterim.trim()}”…`);
       }
     };
@@ -243,7 +303,7 @@
         S.micBlocked = true;
         done = true;
       } else if (e.error === 'no-speech') {
-        heard('I didn’t hear anything — tap 🎤 and say the number.', true);
+        heard('I didn’t hear anything — tap 🎤 and say “number”, then your answer.', true);
         retry = true;
         done = true;
       } else if (e.error === 'audio-capture') {
@@ -258,31 +318,33 @@
       }
     };
     rec.onend = () => {
+      if (rec !== me) return; // stopped on purpose, or a newer one has started
       setMic(false);
       rec = null;
       if (!done && live()) {
         // Chrome sometimes stops without a final result (often for one short word): use what it heard so far.
-        const r = lastInterim ? L.parseSpokenNumber(lastInterim) : null;
+        const r = L.parseAlternatives(interims).value;
         if (r !== null) {
-          const g = guessesText([lastInterim]);
+          const g = guessesText(interims);
           heard(`You said ${r}. ${g}`);
           submit(r, 'voice', g);
           return;
         }
         if (!gotAudio) heard('The microphone did not start. Check Chrome’s microphone permission and your system input device.', true);
-        else if (lastInterim) heard(`I heard “${lastInterim.trim()}” — please say just the number, or type it.`, true);
-        else heard('I didn’t catch that — tap 🎤 and say the number again.', true);
+        else if (lastInterim) heard(`I heard “${lastInterim.trim()}” — say “number”, then your answer, or type it.`, true);
+        else heard('I didn’t catch that — tap 🎤 and say “number”, then your answer.', true);
         retry = true;
       }
-      if (settings.handsFree && retry && live() && !S.micBlocked && current === 'practice' && S.listenTries < 3) {
+      // Short words are often missed the first time, so listen again without needing another tap.
+      if (gotAudio && retry && live() && !S.micBlocked && current === 'practice' && S.listenTries < (settings.handsFree ? 3 : 2)) {
         S.listenTries++;
-        setTimeout(startListening, 350);
+        setTimeout(() => { if (live()) startBrowserSpeech(true); }, 350);
       }
     };
     try {
       rec.start();
       setMic(true);
-      heard('Listening… say your answer.');
+      heard(isRetry ? 'Still listening… say “number” first, then your answer.' : 'Listening… say “number”, then your answer.');
     } catch (err) {
       setMic(false);
       heard('Could not start listening: ' + err.message, true);
@@ -319,7 +381,8 @@
     $('#p-sub').textContent = sprint ? 'Goal: 10/10 in under 1 minute (60s) • Gold Star under 30s' : step.desc;
     $('#p-words').innerHTML = `<span class="lbl">Exact words to use:</span> “${esc(step.words)}”`;
     $('#p-timer').classList.toggle('big', !!sprint);
-    $('#p-mic').hidden = !SR;
+    $('#p-mic').hidden = !canListen();
+    if ((settings.micUsed || settings.handsFree) && Ear.usable()) Ear.load().catch(() => {}); // ready before it is needed
 
     S.interval = setInterval(() => { $('#p-timer').textContent = (elapsedMs() / 1000).toFixed(1) + 's'; }, 100);
     show('practice');
@@ -384,7 +447,7 @@
       await sayQuestion();
       if (!S || token !== S.qToken) return;
     }
-    if (settings.handsFree && SR && !S.micBlocked && !S.answered) startListening();
+    if (settings.handsFree && canListen() && !S.micBlocked && !S.answered) startListening();
   }
 
   async function sayQuestion() {
@@ -547,7 +610,11 @@
   $('#p-check').addEventListener('click', () => submit(input.value, 'typed'));
   $('#p-next').addEventListener('click', next);
   $('#p-listen').addEventListener('click', () => sayQuestion());
-  $('#p-mic').addEventListener('click', () => (listening ? stopListening() : startListening()));
+  $('#p-mic').addEventListener('click', () => {
+    if (listening) { stopListening(); heard(''); if (S && !S.answered) timerRun(); return; }
+    if (S) S.listenTries = 0;
+    startListening();
+  });
   $('#p-hint').addEventListener('click', () => {
     const q = S.qs[S.i];
     const box = $('#p-hintbox');
@@ -737,8 +804,8 @@
     renderVoiceSelect();
     const msgs = [];
     msgs.push(canSpeak ? '✓ This browser can read questions aloud.' : '✗ This browser cannot read aloud.');
-    if (!SR) msgs.push('✗ Voice answers are not supported in this browser — use Chrome, Edge or Safari. You can still type answers.');
-    else if (!window.isSecureContext) msgs.push('⚠ Voice answers need the page opened over https (e.g. GitHub Pages) or http://localhost.');
+    if (!window.isSecureContext) msgs.push('⚠ Voice answers need the page opened over https (e.g. GitHub Pages) or http://localhost.');
+    else if (!canListen()) msgs.push('✗ Voice answers are not supported in this browser. You can still type answers.');
     else msgs.push('✓ Voice answers are supported. The first time, your browser will ask to use the microphone.');
     $('#s-support').innerHTML = msgs.map(esc).join('<br>');
     $('#s-status').textContent = '';
@@ -758,15 +825,35 @@
     saveSettings();
   });
   $('#s-test-voice').addEventListener('click', () => speak('What is 8 plus 5?'));
-  $('#s-test-mic').addEventListener('click', () => {
+  let micTest = null;
+  $('#s-test-mic').addEventListener('click', async () => {
     const st = $('#s-status');
+    if (micTest) return;
+    if (Ear.usable()) {
+      micTest = true;
+      try {
+        if (!Ear.ready()) { st.textContent = 'Getting the voice helper ready… The first time can take a minute.'; await Ear.load(); }
+        await new Promise((resolve) => {
+          const say = (text) => { st.textContent = text; resolve(); };
+          Ear.listen({
+            start: () => { st.textContent = '🎙️ Microphone on — say a number…'; },
+            hearing: (text) => { st.textContent = `Hearing: “${text}”…`; },
+            number: (value, text) => say(`✓ Number: ${value}. Heard: “${text}”`),
+            nothing: () => say('✗ No number heard. Try again, a little louder or closer.'),
+            error: (e) => say('✗ ' + micError(e)),
+          }, 10000);
+        });
+        micTest = null;
+        return;
+      } catch (e) { micTest = null; } // Vosk could not load: test the browser's own service below
+    }
     if (!SR) { st.textContent = 'Voice answers are not supported in this browser.'; return; }
     const r = new SR();
     r.lang = 'en-GB';
     r.maxAlternatives = 5;
     r.interimResults = true;
     let final = false, audio = false, interim = '';
-    st.textContent = '🎙️ Listening… say a number, like “thirteen”.';
+    st.textContent = '🎙️ Listening… say “number thirteen”.';
     r.onaudiostart = () => { audio = true; st.textContent = '🎙️ Microphone on — say a number…'; };
     r.onresult = (e) => {
       const res = e.results[e.results.length - 1];
@@ -779,7 +866,7 @@
     r.onerror = (e) => { final = true; st.textContent = 'Microphone error: ' + e.error; };
     r.onend = () => {
       if (final) return;
-      const n = interim ? L.parseSpokenNumber(interim) : null;
+      const n = L.parseAlternatives([interim]).value;
       if (n !== null) st.textContent = `✓ Heard “${interim.trim()}” → ${n}`;
       else if (!audio) st.textContent = '✗ The microphone did not start — check Chrome’s permission and your system input device.';
       else st.textContent = '✗ Chrome stopped without hearing a number. Try again, a little louder or closer.';

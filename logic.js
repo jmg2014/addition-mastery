@@ -32,6 +32,15 @@
     sex: 6, nein: 9, tin: 10, tan: 10,
   };
 
+  // What speech services often write for a short number. Only tried when no guess has a real number in it.
+  const NEAR = {
+    wan: 1, wun: 1, juan: 1, chew: 2, thee: 3, phwoar: 4, fife: 5, hive: 5,
+    sick: 6, sicks: 6, seeks: 6, heaven: 7, severn: 7, sven: 7, ape: 8, hate: 8, ait: 8,
+    line: 9, mine: 9, den: 10, tent: 10, hen: 10, hero: 0, xero: 0, leaven: 11, twelfth: 12,
+  };
+  const FILLERS = new Set(['number', 'it', 'is', 's', 'its', 'the', 'answer', 'equals', 'makes', 'that',
+    'i', 'think', 'say', 'um', 'uh', 'er', 'erm']);
+
   function normalise(text) {
     return String(text)
       .toLowerCase()
@@ -99,11 +108,20 @@
     return groups.length ? groups[groups.length - 1] : null;
   }
 
-  /** Picks the first alternative transcript that contains a number. */
+  /** "it's for" -> 4, "to to" -> 2, "sick" -> 6. Null unless every word left means the same number. */
+  function parseNearNumber(text) {
+    const words = normalise(text).split(' ').filter((t) => t && !FILLERS.has(t));
+    const values = new Set(words.map((t) => (t in HOMOPHONES ? HOMOPHONES[t] : t in NEAR ? NEAR[t] : null)));
+    return values.size === 1 ? [...values][0] : null;
+  }
+
+  /** Picks the first alternative with a real number; if there is none, the first that sounds like one. */
   function parseAlternatives(alts) {
-    for (const a of alts) {
-      const n = parseSpokenNumber(a);
-      if (n !== null) return { value: n, heard: a };
+    for (const parse of [parseSpokenNumber, parseNearNumber]) {
+      for (const a of alts) {
+        const n = parse(a);
+        if (n !== null) return { value: n, heard: a };
+      }
     }
     return { value: null, heard: alts[0] || '' };
   }

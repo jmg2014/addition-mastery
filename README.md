@@ -15,19 +15,20 @@ the child says the answer (or types it), and the page marks it ✓ or ✗ and sh
 ## Features
 
 - **Listen**: each question is read aloud (British English voice if your device has one).
-- **Say your answer**: tap 🎤 and say the number (“thirteen”, “one hundred and twenty three”). You can also type it or use the on-screen keypad.
+- **Say your answer**: tap 🎤 and say the number (“four”, “one hundred and twenty three”). You can also type it or use the on-screen keypad.
 - **Hands-free mode** (⚙️ Voice settings): read the question, listen for the answer, mark it, then move on by itself.
 - **Marks and methods**: a big ✓ or ✗, plus the step-by-step method (for example “Hide the 10: 3 + 5 = 8, bring the 10 back → 18”).
 - **Beat the Clock**: the 5 Step 1B sprints, with a count-up timer that starts as soon as each question appears. The goal is 10/10 in under 60 s, and a Gold Star is under 30 s.
 - **Progress**: “Mastered” ticks, personal bests and a practice log, saved only in the browser (localStorage) and never uploaded.
-- **Privacy**: the app has no accounts or tracking, and its fonts are included, not loaded from Google. If you use voice answers, the browser may send the audio to its speech service (Chrome sends it to Google). Typed answers stay in the browser.
+- **Privacy**: the app has no accounts or tracking, and its fonts are included, not loaded from Google. Voice answers are recognised on the device with Vosk. If Vosk cannot load, the browser's own speech service is used instead (Chrome sends that audio to Google). Typed answers stay in the browser.
 
 ## Browser support
 
 - Reading aloud works in all modern browsers.
-- Voice answers use the Web Speech API: **Chrome, Edge or Safari**. Firefox does not support it, so type the answer there.
+- Voice answers use [Vosk](https://alphacephei.com/vosk/), which runs in the page and listens only for number words. It is about 47 MB, downloaded the first time the microphone is used. Tested in Chrome.
+- If Vosk cannot load, the app falls back to the Web Speech API (Chrome, Edge or Safari). Short words work better there with “number” first, as in “number four”.
 - The microphone only works over **https** (GitHub Pages is https) or on `http://localhost`, not from a `file://` page.
-- In Chrome, speech recognition sends the audio to Google's speech service, so it needs an internet connection.
+- The fallback in Chrome sends the audio to Google's speech service, so it needs an internet connection.
 
 ## Run locally
 
@@ -59,7 +60,7 @@ Then run:
 ```bash
 cd addition-mastery
 git init -b main
-git add index.html styles.css logic.js app.js favicon.svg fonts tests README.md .gitignore
+git add index.html styles.css logic.js listen.js app.js favicon.svg fonts vendor tests README.md .gitignore
 git commit -m "Addition mastery practice app"
 gh repo create addition-mastery --public --source=. --push
 ```
@@ -76,4 +77,6 @@ Then in the repo on GitHub, go to **Settings → Pages → Build and deployment*
 - `tests/browser_test.py`: the browser test
 - `fonts/`: Nunito and Open Sans, with their open font licences
 - `logic.js`: question generators, worked-method explanations, and the spoken-number parser (no DOM, so it can be tested on its own)
+- `listen.js`: listens for spoken numbers with Vosk
+- `vendor/vosk/`: the Vosk library and its small English model (Apache 2.0)
 - `app.js`: screens, speech (speak + listen), scoring and saved progress
